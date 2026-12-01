@@ -35,6 +35,7 @@ BACKGROUND, UNKNOWN, FOREGROUND = 0, 128, 255
 
 _aux_cache = {}
 _cache_lock = threading.Lock()
+_DEBUG = os.environ.get("PIXELMATTE_DEBUG", "").lower() in ("1", "true", "yes")
 
 
 def aux_folder():
@@ -130,7 +131,47 @@ class _ShiftMLP(nn.Module):
         return self.mlp(x)
 
 
+# ---------------------------------------------------------------------------
+# Unused Qwen3-VL vision tower
+#
+# comfy's native HiDreamO1Transformer builds the full Qwen3-VL model, which
+# includes a 27-block ViT (`visual.*`, hidden 1152, ~455M params). PixelMatte
+# never touches it: the image and trimap go in as patch tokens (ref_patches)
+# and the ViT branch only runs when `ref_pixel_values` is passed, which this
+# pipeline never does. The checkpoint has no `visual.*` weights, so the tower
+# stays randomly initialised and costs ~0.85 GB of bf16 (or, with int8 loaded
+# checkpoints, one "Missing weight for layer visual.*" warning per layer).
+# Dropping it before the model goes to the GPU is free: nothing reads it.
+# Opt out with PIXELMATTE_KEEP_VISUAL=1.
+# ---------------------------------------------------------------------------
+def keep_visual():
+    return os.environ.get("PIXELMATTE_KEEP_VISUAL", "") not in ("", "0", "false", "False")
+
+
+def drop_unused_visual(model):
+    """Detach the never-called ViT from the native model; returns the param count freed."""
+    if keep_visual():
+        return 0
+    try:
+        dm = model.get_model_object("diffusion_model")
+    except Exception:
+        return 0
+    vis = getattr(dm, "visual", None)
+    if vis is None or not isinstance(vis, nn.Module):
+        return 0
+    n = sum(p.numel() for p in vis.parameters())
+    dm.visual = None                      # nn.Module.__setattr__ removes the child
+    if hasattr(dm, "_visual_cache"):
+        dm._visual_cache = None
+    del vis
+    return n
+
+
 def apply_layer_shift(model, aux, strength):
+    freed = drop_unused_visual(model)
+    if freed and _DEBUG:
+        print("[pixelmatte] dropped unused ViT: %.1fM params (%.2f GB bf16)"
+              % (freed / 1e6, freed * 2 / 2 ** 30), flush=True)
     m = model.clone()
     state = {"info": None}
 
@@ -369,8 +410,6 @@ def cutout_from_alpha(image, alpha, radius=90):
 # ---------------------------------------------------------------------------
 # Output: pixel-space x0 -> alpha, resize, high-pass refine
 # ---------------------------------------------------------------------------
-_DEBUG = os.environ.get("PIXELMATTE_DEBUG", "").lower() in ("1", "true", "yes")
-
 
 def _plan_refine(dev, channels, dtype, H, W, halo):
     """Pick a tile size from the VRAM that is free right now -> (tile, bytes_needed).
