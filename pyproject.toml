@@ -1,0 +1,15 @@
+[project]
+name = "pixelmatte"
+description = "High-Fidelity Image Matting with Pixel-Space Diffusion Transformers"
+version = "1.0.0"
+license = {file = "LICENSE"}
+
+[project.urls]
+Repository = "https://github.com/smthemex/ComfyUI-PixelMatte"
+#  Used by Comfy Registry https://registry.comfy.org
+
+[tool.comfy]
+PublisherId = "smthemex"
+DisplayName = "ComfyUI-PixelMatte"
+Icon = ""
+includes = []
