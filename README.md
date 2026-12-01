@@ -4,7 +4,7 @@
 
 ## 1. Installation/安装
 
-`ComfyUI/custom_nodes/` 下：
+`ComfyUI/custom_nodes/` ：
 
 ```
 git clone https://github.com/smthemex/ComfyUI-PixelMatte.git
@@ -19,7 +19,7 @@ ComfyUI/models/
     ├── pixelmatte_hidream8b.safetensors # or fp8 int8 
 ├── checkpoints/
     ├── sam3.1_multiplex_fp16.safetensors
-
+```
 
 # 3 .Example
 ![](https://github.com/smthemex/ComfyUI-PixelMatte/blob/main/example_workflows/example.png)
@@ -36,3 +36,4 @@ ComfyUI/models/
   primaryClass  = {cs.CV},
   url           = {https://arxiv.org/abs/2611.34929}
 }
+```
